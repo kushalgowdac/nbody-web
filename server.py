@@ -147,6 +147,11 @@ def parse_result(text):
 
 def run_env(p):
     e = dict(os.environ)
+    if MPIRUN:
+        mpi_bin = os.path.dirname(os.path.realpath(MPIRUN))
+        path = e.get("PATH", "").split(os.pathsep)
+        if mpi_bin not in path:
+            e["PATH"] = os.pathsep.join([mpi_bin] + path)
     e["OMP_NUM_THREADS"] = str(p["threads"]); e["OMP_PLACES"] = "cores"; e["OMP_PROC_BIND"] = "close"
     if p["model"] == "hybrid": e.pop("OMP_PROC_BIND"); e.pop("OMP_PLACES")
     return e
