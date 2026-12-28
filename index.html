@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N-body Parallel Lab</title>
+<style>
+:root{--bg:#0f1420;--panel:#171e2e;--panel2:#1d2639;--text:#e6ebf5;--muted:#93a0b8;--acc:#4da3ff;--ok:#43c59e;--warn:#f0b04a;--bad:#ef6a6a;--line:#2a3550}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}.badge{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.muted{color:var(--muted)}
+.wrap{display:grid;grid-template-columns:310px 1fr;gap:14px;padding:14px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.side label{display:block;margin:10px 0 3px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+select,input[type=text],input[type=number]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+button{background:var(--acc);color:#04111f;border:0;border-radius:7px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}
+button.sec{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.help{font-size:12px;color:var(--muted);margin-top:4px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs button{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.tabs button.on{background:var(--acc);color:#04111f}
+canvas.view{width:100%;background:#0b101b;border-radius:8px;cursor:grab;display:block}canvas.chart{width:100%;height:210px;display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+.player{display:flex;gap:10px;align-items:center}.player input[type=range]{flex:1}.player button{flex:0 0 46px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}pre.log{background:#0b101b;border-radius:6px;padding:8px;max-height:150px;overflow:auto;font-size:12px;white-space:pre-wrap;margin:8px 0 0}
+.checks{display:flex;gap:12px;flex-wrap:wrap}.checks label{display:flex;gap:5px;align-items:center;margin:0;text-transform:none;color:var(--text);font-size:13px;letter-spacing:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;margin-right:6px}
+#player{position:sticky;bottom:8px;z-index:5;box-shadow:0 4px 18px rgba(0,0,0,.5)}h3{margin:4px 0 8px}img.rep{max-width:100%;border-radius:8px;margin:6px 0;display:block}.hide{display:none!important}
+</style></head><body>
+<header><h1>N-body Parallel Lab</h1><span id="badges"></span><span class="muted" style="margin-left:auto">PAGP project &middot; runs on your computer</span></header>
+<div class="wrap">
+<aside class="side"><div class="card">
+ <div class="simonly"><label>Quick preset</label>
+ <select id="preset"><option value="">(choose to fill the settings)</option><option value="a">Quick look: gravity, 300 particles</option><option value="b">Compare all forces: 300 particles</option><option value="c">Heavier: 1000 particles, OpenMP</option></select></div>
+ <div class="simonly" id="forceRow"><label>Force law</label><select id="force"></select><div class="help" id="forceHelp"></div></div>
+ <label>Particles (N)</label><select id="n"><option>100</option><option selected>300</option><option>500</option><option>1000</option><option>2000</option></select>
+ <label>Time steps</label><select id="steps"><option>200</option><option>500</option><option selected>1000</option><option>2000</option></select>
+ <label>Parallel model</label><select id="model"><option value="serial">Serial (1 core)</option><option value="openmp" selected>OpenMP (threads)</option><option value="mpi">MPI (processes)</option><option value="hybrid">Hybrid (MPI + OpenMP)</option></select>
+ <div class="help" id="modelHelp"></div>
+ <div id="wRow"><label id="wLabel">Threads</label><select id="workers"></select></div>
+ <div id="hyRow" class="hide"><div class="row"><div><label>MPI processes</label><select id="hyRanks"></select></div><div><label>Threads each</label><select id="hyThreads"></select></div></div></div>
+ <div class="help warn" id="overNote"></div>
+ <div class="simonly"><label>Animation detail</label><select id="saveevery"><option value="20">Light (every 20th step)</option><option value="10" selected>Normal (every 10th)</option><option value="5">Smooth (every 5th)</option><option value="1">Every step (big)</option></select>
+ <label>Walls</label><select id="walls"><option value="1">Particles bounce off the box</option><option value="0">Free space (no walls)</option></select>
+ <label>Random seed</label><input id="seed" type="number" value="42">
+ <label>Playback speed</label><select id="pspeed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+ <label>Colour particles by</label><select id="colorby"><option value="speed">Speed (viridis)</option><option value="none">Single colour</option></select></div>
+ <div class="help" id="est" style="margin-top:10px"></div>
+ <div class="row" style="margin-top:10px"><button id="btnRun" class="simonly">&#9654; Run</button><button id="btnBuild" class="sec">Build programs</button></div>
+ <pre class="log" id="log"></pre>
+</div></aside>
+<main>
+ <div class="tabs"><button data-tab="run" class="on">Run &amp; watch</button><button data-tab="compare">Compare all forces</button><button data-tab="bench">Benchmark (speedup)</button><button data-tab="help">Help</button></div>
+
+ <section id="tab-run">
+  <div class="card"><div class="row"><b id="runTitle">Simulation</b><span class="muted" style="text-align:right">drag to rotate &middot; axes in simulation units (L = box side)</span></div><canvas id="cv-single" class="view" style="aspect-ratio:16/10"></canvas></div>
+  <div class="card" id="timing1"><span class="muted">Timings appear here after a run.</span></div>
+  <div class="grid2"><div class="card"><canvas id="ch-r1" class="chart"></canvas></div><div class="card"><canvas id="ch-v1" class="chart"></canvas></div></div>
+ </section>
+
+ <section id="tab-compare" class="hide">
+  <div class="grid2" id="cmpGrid"></div>
+  <div class="card" id="timing2"><span class="muted">Press &ldquo;Run&rdquo; to simulate all four force laws from the same starting particles.</span></div>
+  <div class="grid2"><div class="card"><canvas id="ch-r2" class="chart"></canvas></div><div class="card"><canvas id="ch-v2" class="chart"></canvas></div></div>
+  <div class="card"><h3>GIF and figures for your report</h3><div class="row"><div><select id="repStride"><option value="4">Fewer frames (small GIF)</option><option value="2" selected>Normal</option><option value="1">All frames (large)</option></select></div><div><button id="btnReport" class="sec" disabled>Create GIF + figures</button></div></div>
+  <div class="help">Needs: <code>pip install numpy matplotlib pillow</code>. Takes about a minute.</div><div id="repOut"></div></div>
+ </section>
+
+ <section id="tab-bench" class="hide">
+  <div class="card"><h3>Speedup benchmark</h3>
+   <div class="grid2"><div><label class="muted">Particle counts</label><div class="checks" id="bN"></div></div><div><label class="muted">Models</label><div class="checks" id="bM"></div></div></div>
+   <label class="muted" style="margin-top:10px;display:block">Workers (threads / processes; for hybrid: 2 processes x workers/2 threads)</label><div class="checks" id="bW"></div>
+   <div class="grid2" style="margin-top:10px"><div><label class="muted">Repeats per setting</label><select id="bReps"><option>1</option><option selected>3</option><option>5</option></select></div><div><label class="muted">Steps per run</label><select id="bSteps"><option>100</option><option selected>200</option><option>500</option></select></div></div>
+   <div class="row" style="margin-top:12px"><button id="btnBench">Run benchmark</button><button id="btnCancel" class="sec" disabled>Cancel</button><button id="btnCsv" class="sec" disabled>Download CSV</button></div>
+   <div class="help">Uses the Force law chosen on the Run tab. Serial runs are added automatically as the baseline. Close other programs and keep the charger plugged in for clean numbers.</div>
+   <pre class="log" id="blog"></pre></div>
+  <div class="card"><canvas id="ch-bench" class="chart" style="height:300px"></canvas></div>
+  <div class="card" id="benchTable"><span class="muted">Results appear here.</span></div>
+ </section>
+
+ <section id="tab-help" class="hide"><div class="card">
+  <h3>Start here</h3><ol><li>Press <b>Build programs</b> once (compiles the C++ code on your machine).</li><li>Pick settings on the left and press <b>Run</b>.</li><li>Use <b>Compare all forces</b> for the side-by-side view and <b>Benchmark</b> for speedup graphs.</li></ol>
+  <h3>The parallel models</h3><ul><li><b>Serial</b>: one core, the reference.</li><li><b>OpenMP</b>: several threads share memory inside one program.</li><li><b>MPI</b>: separate processes that send particle positions to each other every step.</li><li><b>Hybrid</b>: MPI processes that each use several OpenMP threads (how clusters are used).</li></ul>
+  <h3>The forces</h3><ul><li><b>Gravity</b>: particles attract, so they collapse into a clump.</li><li><b>Gravity + core</b>: attraction far away, repulsion at very short range; the clump stays puffy.</li><li><b>Coulomb</b>: half the particles are +1 and half &minus;1; like charges repel, opposite attract.</li><li><b>Pure repulsion</b>: all particles repel and spread out to fill the box.</li></ul>
+  <h3>Units</h3><p>All quantities are in dimensionless simulation units: the box side is L = 1 and time is t = step &times; 0.001. They are not metres or seconds.</p>
+  <h3>Reading the timings</h3><p><b>calc</b> = computing forces and moving particles, <b>comm</b> = MPI position exchange, <b>write</b> = saving the animation file, <b>total</b> = all of it. Speedup = serial total / parallel total.</p>
+  <h3>Problems?</h3><ul><li><i>No MPI</i>: <code>sudo dnf install openmpi openmpi-devel</code>, then restart with <code>module load mpi/openmpi-x86_64</code> or add <code>/usr/lib64/openmpi/bin</code> to PATH.</li><li><i>No compiler</i>: <code>sudo dnf install gcc-c++</code>.</li><li>Runs take long? Time grows with N&sup2; &times; steps. Start with 300 particles.</li></ul>
+ </div></section>
+
+ <div class="card" id="player"><div class="player"><button id="btnPlay" class="sec">&#10074;&#10074;</button><input id="slider" type="range" min="0" max="0" step="0.01" value="0"><span id="frameInfo" class="muted" style="min-width:210px;text-align:right"></span></div></div>
+</main></div>
+<script>
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const FORCES=[["gravitational","Gravity (attractive)","#4da3ff","particles attract and collapse into a clump"],["assist","Gravity + repulsive core","#43c59e","attraction far away, repulsion at very short range"],["coulomb","Coulomb (+/- charges)","#ef6a6a","like charges repel, opposite charges attract"],["repulsive","Pure repulsion","#b58cff","everything pushes everything away"]];
+const MODEL_HELP={serial:"One CPU core: the reference for speedup.",openmp:"Threads share memory inside one program; each thread handles some of the particles. Best choice on a laptop.",mpi:"Separate processes, each owning some particles, exchange positions every step. Shows communication cost on one machine.",hybrid:"MPI processes that each run several OpenMP threads, like on a cluster."};
+const S={info:null,tab:"run",yaw:.7,pitch:.35,playing:false,frame:0,runs:{},group:null,last:0,rows:[],job:null,busy:false};
+const fmt=(x,d=3)=>x==null||isNaN(x)?"–":Number(x).toFixed(d);
+const VIR=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+const LUT=Array.from({length:64},(_,i)=>{const t=i/63,k=t*4,j=Math.min(3,Math.floor(k)),f=k-j,a=VIR[j],b=VIR[j+1];return `rgb(${a[0]+(b[0]-a[0])*f|0},${a[1]+(b[1]-a[1])*f|0},${a[2]+(b[2]-a[2])*f|0})`});
+
+/* ---------- 3D view ---------- */
+class View{constructor(cv,title){this.cv=cv;this.c=cv.getContext("2d");this.title=title;this.fit();
+ let drag=null;cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing"};
+ cv.onpointermove=e=>{if(!drag)return;S.yaw+=(e.clientX-drag[0])*.01;S.pitch=Math.max(-1.4,Math.min(1.4,S.pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY]};
+ cv.onpointerup=()=>{drag=null;cv.style.cursor="grab"}}
+ fit(){const r=this.cv.getBoundingClientRect(),d=window.devicePixelRatio||1;this.d=d;this.cv.width=Math.max(60,r.width*d);this.cv.height=Math.max(60,r.height*d)}
+ draw(run,f,colorBy){const c=this.c,W=this.cv.width,H=this.cv.height,d=this.d;c.fillStyle="#0b101b";c.fillRect(0,0,W,H);
+  c.textAlign="left";c.fillStyle="#93a0b8";c.font=`${12*d}px system-ui`;
+  if(!run){c.textAlign="center";c.fillText(this.title+": press Run",W/2,H/2);return}
+  const n=run.n,P=run.pos,sp=run.spd,L=run.L,off=Math.floor(f)*n*3,S0=Math.min(W,H)*.46,D=3;
+  const cy=Math.cos(S.yaw),sy=Math.sin(S.yaw),cp=Math.cos(S.pitch),sq=Math.sin(S.pitch);
+  const pr=(x,y,z)=>{x-=.5;y-=.5;z-=.5;const x1=x*cy+z*sy,z1=-x*sy+z*cy,y1=y*cp-z1*sq,z2=y*sq+z1*cp,k=D/(D-z2);return[W/2+x1*k*S0,H/2-y1*k*S0,z2,k]};
+  c.strokeStyle="rgba(130,150,190,.35)";c.lineWidth=d;
+  for(let a=0;a<8;a++)for(let b=0;b<3;b++){const a2=a^(1<<b);if(a2>a){const p=pr(a&1,a>>1&1,a>>2&1),q=pr(a2&1,a2>>1&1,a2>>2&1);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()}}
+  c.fillStyle="#93a0b8";for(const [t,x,y,z] of [["x (L)",1.12,0,0],["y (L)",0,1.12,0],["z (L)",0,0,1.12],["0",-.06,-.06,-.06],["1",1.06,-.06,-.06]]){const p=pr(x,y,z);c.fillText(t,p[0],p[1])}
+  const pts=new Array(n),Z=new Float32Array(n),X=new Float32Array(n),Y=new Float32Array(n),K=new Float32Array(n);
+  for(let i=0;i<n;i++){const q=pr(P[off+3*i]/L,P[off+3*i+1]/L,P[off+3*i+2]/L);X[i]=q[0];Y[i]=q[1];Z[i]=q[2];K[i]=q[3];pts[i]=i}
+  pts.sort((a,b)=>Z[a]-Z[b]);const rad=(n>1000?1.7:n>500?2.2:3)*d,vmax=run.vmax||1;
+  for(const i of pts){c.fillStyle=colorBy==="speed"?LUT[Math.min(63,Math.floor(sp[Math.floor(f)*n+i]/vmax*63))]:"#7fb8ff";c.beginPath();c.arc(X[i],Y[i],rad*K[i],0,6.2832);c.fill()}
+  c.fillStyle="#e6ebf5";c.font=`${13*d}px system-ui`;c.fillText(`${this.title}   t = ${(Math.floor(f)*run.save_every*run.dt).toFixed(3)}`,10*d,18*d);
+  if(colorBy==="speed"){const gx=10*d,gy=H-18*d;for(let i=0;i<64;i++){c.fillStyle=LUT[i];c.fillRect(gx+i*1.5*d,gy,1.5*d,8*d)}c.fillStyle="#93a0b8";c.font=`${11*d}px system-ui`;c.fillText(`speed 0 – ${vmax.toFixed(1)} (L/time)`,gx+100*d,gy+8*d)}}}
+const views={};
+function makeViews(){views.single=new View($("cv-single"),"Simulation");const g=$("cmpGrid");g.innerHTML="";
+ FORCES.forEach(f=>{const box=document.createElement("div");box.className="card";box.innerHTML=`<b style="color:${f[2]}">${f[1]}</b><canvas class="view" style="aspect-ratio:1/1;margin-top:6px"></canvas>`;g.appendChild(box);views[f[0]]=new View(box.querySelector("canvas"),f[1])})}
+
+/* ---------- charts ---------- */
+function chart(cv,series,o){const d=window.devicePixelRatio||1,r=cv.getBoundingClientRect();cv.width=r.width*d;cv.height=r.height*d;const c=cv.getContext("2d"),W=cv.width,H=cv.height;
+ c.clearRect(0,0,W,H);const m={l:56*d,r:12*d,t:22*d,b:34*d};let xs=[],ys=[];series.forEach(s=>{xs=xs.concat(s.x);ys=ys.concat(s.y)});
+ if(!xs.length){c.fillStyle="#93a0b8";c.font=`${12*d}px system-ui`;c.fillText(o.title+": no data yet",10*d,20*d);return}
+ let x0=Math.min(...xs),x1=Math.max(...xs),y0=o.zero?0:Math.min(...ys),y1=Math.max(...ys);if(y1===y0)y1=y0+1;y1+= (y1-y0)*.06;
+ const X=v=>m.l+(v-x0)/(x1-x0||1)*(W-m.l-m.r),Y=v=>H-m.b-(v-y0)/(y1-y0)*(H-m.t-m.b);
+ c.strokeStyle="#2a3550";c.fillStyle="#93a0b8";c.font=`${11*d}px system-ui`;c.lineWidth=d;
+ for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);c.beginPath();c.moveTo(m.l,y);c.lineTo(W-m.r,y);c.stroke();c.textAlign="right";c.fillText(v.toPrecision(3),m.l-5*d,y+4*d)}
+ c.textAlign="center";for(let i=0;i<=4;i++){const v=x0+(x1-x0)*i/4;c.fillText(v.toPrecision(3),X(v),H-m.b+14*d)}
+ c.fillText(o.xlabel,(m.l+W-m.r)/2,H-4*d);c.textAlign="left";c.fillStyle="#e6ebf5";c.fillText(o.title,m.l,14*d);
+ series.forEach(s=>{c.strokeStyle=s.color;c.lineWidth=2*d;c.setLineDash(s.dash?[6*d,4*d]:[]);c.beginPath();s.x.forEach((v,i)=>{i?c.lineTo(X(v),Y(s.y[i])):c.moveTo(X(v),Y(s.y[i]))});c.stroke();if(o.points){c.setLineDash([]);c.fillStyle=s.color;s.x.forEach((v,i)=>{c.beginPath();c.arc(X(v),Y(s.y[i]),3*d,0,6.3);c.fill()})}});c.setLineDash([]);
+ if(o.cursor!=null&&o.cursor>=x0&&o.cursor<=x1){c.strokeStyle="#fff";c.lineWidth=d;c.beginPath();c.moveTo(X(o.cursor),m.t);c.lineTo(X(o.cursor),H-m.b);c.stroke()}
+ if(series.length>1){let lx=W-m.r-4*d,ly=m.t+8*d;c.textAlign="right";series.forEach(s=>{c.fillStyle=s.color;c.fillText(s.label,lx,ly);ly+=13*d})}}
+
+/* ---------- jobs ---------- */
+async function post(p,b){return (await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json()}
+async function job(path,body,onlog){const {job:id}=await post(path,body);S.job=id;for(;;){await sleep(350);const j=await (await fetch("/api/job/"+id)).json();onlog&&onlog(j);
+ if(j.status==="done")return j.result;if(j.status==="error")throw new Error((j.log.trim().split("\n").pop())||"failed")}}
+function setBusy(b){S.busy=b;["btnRun","btnBuild","btnBench"].forEach(i=>$(i).disabled=b)}
+const logTo=el=>j=>{el.textContent=j.log;el.scrollTop=1e9};
+
+/* ---------- settings ---------- */
+function opts(sel,vals,def){sel.innerHTML=vals.map(v=>`<option${v==def?" selected":""}>${v}</option>`).join("")}
+function settings(){const m=$("model").value,s={model:m,n:+$("n").value,steps:+$("steps").value,seed:+$("seed").value,save_every:+$("saveevery").value,walls:+$("walls").value,force:$("force").value,threads:1,ranks:1};
+ if(m==="openmp")s.threads=+$("workers").value;if(m==="mpi")s.ranks=+$("workers").value;if(m==="hybrid"){s.ranks=+$("hyRanks").value;s.threads=+$("hyThreads").value}return s}
+function refreshUI(){const s=settings(),m=s.model;$("modelHelp").textContent=MODEL_HELP[m];$("wRow").classList.toggle("hide",m==="serial"||m==="hybrid");$("hyRow").classList.toggle("hide",m!=="hybrid");
+ $("wLabel").textContent=m==="mpi"?"MPI processes":"Threads";const tot=m==="hybrid"?s.ranks*s.threads:Math.max(s.threads,s.ranks),cores=S.info?S.info.cores:0;
+ $("overNote").textContent=cores&&tot>cores?`You chose ${tot} workers but this machine has ${cores} hardware threads: expect slower, uneven results.`:"";
+ const t1=4e-9*s.n*s.n*s.steps*(S.tab==="compare"?4:1);$("est").textContent=`Rough time on 1 core: ${t1<1?"under a second":t1<90?"~"+Math.round(t1)+" s":"~"+(t1/60).toFixed(1)+" min"} (grows with N² × steps; parallel runs are faster).`;
+ $("forceHelp").textContent=(FORCES.find(f=>f[0]===$("force").value)||[])[3]||""}
+async function loadInfo(){S.info=await (await fetch("/api/info")).json();const i=S.info;
+ $("badges").innerHTML=[`<span class="badge ${i.cxx?"ok":"bad"}">C++ ${i.cxx?"✓":"✗"}</span>`,`<span class="badge ${i.mpicxx?"ok":"warn"}">MPI ${i.mpicxx?"✓":"✗"}</span>`,`<span class="badge">${i.cores} CPU threads</span>`,
+  ...Object.entries(i.built).map(([k,v])=>`<span class="badge ${v?"ok":"muted"}">${k} ${v?"built":"not built"}</span>`)].join(" ");
+ [...$("model").options].forEach(o=>{o.disabled=!i.built[o.value];o.textContent=o.textContent.replace(" – build first","")+(i.built[o.value]?"":" – build first")});
+ if(!i.built[$("model").value]){const f=Object.keys(i.built).find(k=>i.built[k]);if(f)$("model").value=f}refreshUI()}
+
+/* ---------- running ---------- */
+async function loadRun(res){const buf=await (await fetch(res.bin_url)).arrayBuffer(),pos=new Float32Array(buf),n=res.n,F=res.frames,spd=new Float32Array(F*n),k=1/(res.dt*res.save_every);
+ for(let f=1;f<F;f++)for(let i=0;i<n;i++){const a=(f*n+i)*3,b=((f-1)*n+i)*3;spd[f*n+i]=Math.hypot(pos[a]-pos[b],pos[a+1]-pos[b+1],pos[a+2]-pos[b+2])*k}
+ for(let i=0;i<n;i++)spd[i]=spd[n+i];return{...res,pos,spd,vmax:1}}
+function normalize(){const all=[];Object.values(S.runs).forEach(r=>{const st=Math.max(1,Math.floor(r.spd.length/4000));for(let i=0;i<r.spd.length;i+=st)all.push(r.spd[i])});all.sort((a,b)=>a-b);const v=all.length?all[Math.floor(all.length*.98)]||1:1;Object.values(S.runs).forEach(r=>r.vmax=v)}
+function timingTable(runs){return `<table><tr><th>Force</th><th>Model</th><th>Workers</th><th>N</th><th>Steps</th><th>calc s</th><th>comm s</th><th>write s</th><th>total s</th></tr>`+runs.map(r=>{const p=r.params,w=p.model==="hybrid"?`${p.ranks}×${p.threads}`:p.model==="mpi"?p.ranks:p.model==="openmp"?p.threads:1;
+ return `<tr><td>${(FORCES.find(f=>f[0]===r.force)||[0,r.force])[1]}</td><td>${r.model}</td><td>${w}</td><td>${r.n}</td><td>${p.steps}</td><td>${fmt(r.result.calc_s)}</td><td>${fmt(r.result.comm_s)}</td><td>${fmt(r.result.write_s)}</td><td><b>${fmt(r.result.total_s)}</b></td></tr>`}).join("")+"</table>"}
+function afterRuns(){normalize();S.frame=0;S.playing=true;const rs=Object.values(S.runs),nf=Math.min(...rs.map(r=>r.frames));$("slider").max=nf-1;$("btnPlay").innerHTML="&#10074;&#10074;"}
+async function runSingle(){const s=settings();setBusy(true);$("log").textContent="";try{const res=await job("/api/run",s,logTo($("log")));const run=await loadRun(res);S.runs={[res.force]:run};S.group=null;afterRuns();
+ $("runTitle").textContent=`${(FORCES.find(f=>f[0]===res.force)||[0,res.force])[1]} · ${res.n} particles · ${res.model}`;$("timing1").innerHTML=timingTable([run])}catch(e){$("log").textContent+="\n"+e.message}setBusy(false)}
+async function runCompare(){const s=settings(),g="g"+Math.random().toString(36).slice(2,9);setBusy(true);$("log").textContent="";S.runs={};try{const runs=[];for(const f of FORCES){$("log").textContent+=`\n--- ${f[1]} ---\n`;
+  const res=await job("/api/run",{...s,force:f[0],group:g},j=>{$("log").textContent=$("log").textContent.split("\n--- "+f[1]).slice(0,1).join("")+"\n--- "+f[1]+" ---\n"+j.log});runs.push(await loadRun(res))}
+  runs.forEach(r=>S.runs[r.force]=r);S.group=g;S.saveEvery=s.save_every;afterRuns();$("timing2").innerHTML=timingTable(runs);$("btnReport").disabled=false}catch(e){$("log").textContent+="\n"+e.message}setBusy(false)}
+async function report(){$("btnReport").disabled=true;$("repOut").innerHTML='<span class="muted">rendering…</span>';try{const r=await job("/api/report",{group:S.group,save_every:S.saveEvery,stride:+$("repStride").value,fps:15});
+ $("repOut").innerHTML=r.files.map(u=>`<a href="${u}" download>${u.split("_").pop()} (download)</a><img class="rep" src="${u}?t=${Date.now()}">`).join("")}catch(e){$("repOut").innerHTML=`<span class="bad">${e.message}</span><div class="help">Install the plotting libraries: pip install numpy matplotlib pillow</div>`}$("btnReport").disabled=false}
+
+/* ---------- animation loop ---------- */
+function active(){return S.tab==="run"?[S.runs[Object.keys(S.runs)[0]]].filter(Boolean):S.tab==="compare"?Object.values(S.runs):[]}
+function tick(ts){const dt=Math.min(100,ts-S.last);S.last=ts;const rs=active(),cb=$("colorby").value;
+ if(rs.length){const nf=Math.min(...rs.map(r=>r.frames));if(S.playing){S.frame+=dt/1000*30*parseFloat($("pspeed").value);if(S.frame>=nf)S.frame=0;$("slider").value=S.frame}
+  const f=Math.min(nf-1,S.frame),r0=rs[0];$("frameInfo").textContent=`frame ${Math.floor(f)+1}/${nf} · step ${Math.floor(f)*r0.save_every} · t=${(Math.floor(f)*r0.save_every*r0.dt).toFixed(3)}`}
+ const f=S.frame;if(S.tab==="run"){const r=S.runs[Object.keys(S.runs)[0]];views.single.draw(r,Math.min(f,r?r.frames-1:0),cb);
+   if(r){const t=Math.floor(f)*r.save_every*r.dt,col=(FORCES.find(x=>x[0]===r.force)||[0,0,"#4da3ff"])[2];
+   chart($("ch-r1"),[{x:r.diag.time,y:r.diag.mean_r,color:col,label:""}],{title:"mean distance from centre of mass (L)",xlabel:"time t = step × dt (simulation units)",cursor:t});
+   chart($("ch-v1"),[{x:r.diag.time,y:r.diag.vrms,color:col,label:""}],{title:"rms speed (L / time unit)",xlabel:"time t = step × dt (simulation units)",cursor:t,zero:true})}else{chart($("ch-r1"),[],{title:"mean distance"});chart($("ch-v1"),[],{title:"rms speed"})}}
+ else if(S.tab==="compare"){FORCES.forEach(fo=>{const r=S.runs[fo[0]];views[fo[0]].draw(r,r?Math.min(f,r.frames-1):0,cb)});const rs2=FORCES.map(fo=>S.runs[fo[0]]&&{r:S.runs[fo[0]],c:fo[2],l:fo[1]}).filter(Boolean),t=rs2.length?Math.floor(f)*rs2[0].r.save_every*rs2[0].r.dt:null;
+   chart($("ch-r2"),rs2.map(o=>({x:o.r.diag.time,y:o.r.diag.mean_r,color:o.c,label:o.l})),{title:"mean distance from centre of mass (L)",xlabel:"time t (simulation units)",cursor:t});
+   chart($("ch-v2"),rs2.map(o=>({x:o.r.diag.time,y:o.r.diag.vrms,color:o.c,label:o.l})),{title:"rms speed (L / time unit)",xlabel:"time t (simulation units)",cursor:t,zero:true})}
+ requestAnimationFrame(tick)}
+
+/* ---------- benchmark ---------- */
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,sd=a=>{const m=avg(a);return Math.sqrt(avg(a.map(v=>(v-m)**2)))};
+function aggregate(rows){const g={};rows.forEach(r=>{const k=`${r.model}|${r.n}|${r.workers}`;(g[k]=g[k]||{model:r.model,n:r.n,workers:r.workers,t:[],c:[],m:[]});g[k].t.push(r.total_s);g[k].c.push(r.calc_s);g[k].m.push(r.comm_s)});
+ const out=Object.values(g).map(o=>({...o,mean:avg(o.t),sd:sd(o.t),calc:avg(o.c),comm:avg(o.m)})),base={};out.filter(o=>o.model==="serial").forEach(o=>base[o.n]=o.mean);
+ out.forEach(o=>{o.speed=base[o.n]?base[o.n]/o.mean:null;o.eff=o.speed?o.speed/o.workers*100:null});return out.sort((a,b)=>a.n-b.n||a.model.localeCompare(b.model)||a.workers-b.workers)}
+const PAL=["#4da3ff","#43c59e","#ef6a6a","#b58cff","#f0b04a","#6fd3e8","#e07bb8","#a0c05a"];
+function showBench(rows){const ag=aggregate(rows);$("benchTable").innerHTML=ag.length?`<table><tr><th>Model</th><th>N</th><th>Workers</th><th>total s (mean ± sd)</th><th>calc s</th><th>comm s</th><th>Speedup</th><th>Efficiency</th></tr>`+ag.map(o=>`<tr><td>${o.model}</td><td>${o.n}</td><td>${o.workers}</td><td>${fmt(o.mean)} ± ${fmt(o.sd)}</td><td>${fmt(o.calc)}</td><td>${fmt(o.comm)}</td><td>${o.speed?fmt(o.speed,2)+"×":"–"}</td><td>${o.eff?fmt(o.eff,0)+"%":"–"}</td></tr>`).join("")+"</table>":"";
+ const keys=[...new Set(ag.filter(o=>o.model!=="serial").map(o=>o.model+" N="+o.n))],ser=keys.map((k,i)=>{const [m,n]=k.split(" N=");const pts=ag.filter(o=>o.model===m&&o.n==+n&&o.speed);return{x:pts.map(p=>p.workers),y:pts.map(p=>p.speed),color:PAL[i%PAL.length],label:k}});
+ const mw=Math.max(1,...ag.map(o=>o.workers));ser.push({x:[1,mw],y:[1,mw],color:"#888",dash:true,label:"ideal"});chart($("ch-bench"),ser,{title:"speedup vs workers (higher is better)",xlabel:"workers (threads or MPI processes)",points:true,zero:true})}
+async function runBench(){const nsel=n=>[...document.querySelectorAll(`#${n} input:checked`)].map(e=>+e.value||e.value);const body={...settings(),ns:nsel("bN"),models:nsel("bM"),workers:nsel("bW"),reps:+$("bReps").value,steps:+$("bSteps").value};
+ if(!body.ns.length||!body.models.length||!body.workers.length){$("blog").textContent="Select at least one particle count, model and worker count.";return}
+ setBusy(true);$("btnCancel").disabled=false;$("blog").textContent="";try{const res=await job("/api/bench",body,j=>{logTo($("blog"))(j);if(j.result&&j.result.rows)showBench(j.result.rows)});S.rows=res.rows;showBench(res.rows);$("btnCsv").disabled=!res.rows.length}catch(e){$("blog").textContent+="\n"+e.message}$("btnCancel").disabled=true;setBusy(false)}
+function csv(){const h="model,n,workers,ranks,threads,rep,calc_s,comm_s,total_s",b=S.rows.map(r=>[r.model,r.n,r.workers,r.ranks,r.threads,r.rep,r.calc_s,r.comm_s,r.total_s].join(","));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([h+"\n"+b.join("\n")],{type:"text/csv"}));a.download="bench.csv";a.click()}
+
+/* ---------- wiring ---------- */
+function setTab(t){S.tab=t;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));["run","compare","bench","help"].forEach(x=>$("tab-"+x).classList.toggle("hide",x!==t));
+ $("player").classList.toggle("hide",t==="bench"||t==="help");document.querySelectorAll(".simonly").forEach(e=>e.classList.toggle("hide",t==="bench"||t==="help"));$("forceRow").classList.toggle("hide",t!=="run"&&t!=="bench");
+ $("btnRun").textContent=t==="compare"?"▶ Run all 4 forces":"▶ Run";$("slider").max=0;S.frame=0;
+ const rs=active();if(rs.length)$("slider").max=Math.min(...rs.map(r=>r.frames))-1;setTimeout(()=>Object.values(views).forEach(v=>v.fit()),30);refreshUI()}
+function init(){$("force").innerHTML=FORCES.map(f=>`<option value="${f[0]}">${f[1]}</option>`).join("");const w=[1,2,4,6,8,10,12];opts($("workers"),w,4);opts($("hyRanks"),[1,2,3,4,6],2);opts($("hyThreads"),[1,2,3,4,6],2);
+ $("bN").innerHTML=[200,500,1000,2000].map(n=>`<label><input type=checkbox value=${n} ${n===500?"checked":""}>${n}</label>`).join("");
+ $("bM").innerHTML=[["openmp","OpenMP"],["mpi","MPI"],["hybrid","Hybrid"]].map(([v,l],i)=>`<label><input type=checkbox value=${v} ${i<2?"checked":""}>${l}</label>`).join("");
+ $("bW").innerHTML=w.map(n=>`<label><input type=checkbox value=${n} ${[1,2,4,8].includes(n)?"checked":""}>${n}</label>`).join("");
+ makeViews();document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+ ["force","n","steps","model","workers","hyRanks","hyThreads"].forEach(i=>$(i).onchange=refreshUI);
+ $("preset").onchange=e=>{const v=e.target.value;if(v==="a"){$("force").value="gravitational";$("n").value=300;$("steps").value=1000;$("model").value="openmp";setTab("run")}if(v==="b"){$("n").value=300;$("steps").value=1000;$("model").value="openmp";setTab("compare")}if(v==="c"){$("force").value="gravitational";$("n").value=1000;$("steps").value=500;$("model").value="openmp";setTab("run")}refreshUI()};
+ $("btnRun").onclick=()=>S.tab==="compare"?runCompare():runSingle();$("btnBench").onclick=runBench;$("btnReport").onclick=report;$("btnCsv").onclick=csv;$("btnCancel").onclick=()=>post("/api/cancel/"+S.job);
+ $("btnBuild").onclick=async()=>{setBusy(true);$("log").textContent="";try{await job("/api/build",{},logTo($("log")))}catch(e){$("log").textContent+="\n"+e.message}await loadInfo();setBusy(false)};
+ $("btnPlay").onclick=()=>{S.playing=!S.playing;$("btnPlay").innerHTML=S.playing?"&#10074;&#10074;":"&#9654;"};$("slider").oninput=e=>{S.frame=+e.target.value;S.playing=false;$("btnPlay").innerHTML="&#9654;"};
+ window.onresize=()=>Object.values(views).forEach(v=>v.fit());loadInfo().then(()=>{if(!Object.values(S.info.built).some(Boolean))$("log").textContent="First time: press 'Build programs' (takes about 30 seconds)."});requestAnimationFrame(tick)}
+init();
+</script></body></html>
