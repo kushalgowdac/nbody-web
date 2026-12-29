@@ -202,10 +202,15 @@ For a fair comparison in the Benchmark tab:
 4. Use the same number of steps and force law for each. Keep the random seed
    fixed (the app uses the same seed for each run), choose at least 3 repeats,
    and avoid running other heavy work on the computer.
-5. Read **mean total time ± standard deviation**, then compare speedup and
-   efficiency. The graph's dashed diagonal is ideal linear speedup. Real
-   performance can be lower because threads/processes have overhead and MPI
-   must communicate.
+5. Use the chart's particle-count selector to inspect one N at a time. Switch
+   between **Speedup** and **Efficiency**; point labels show the measured
+   values, and hovering/tapping a point shows its mean total time ± standard
+   deviation. The speedup axis starts at the serial 1× baseline so differences
+   are easier to see. The ideal-scaling reference is optional: diagonal for
+   speedup, 100% horizontal for efficiency. The table still contains every N.
+6. Compare the measured values, not just line positions. Real performance can
+   be lower than ideal because threads/processes have overhead and MPI must
+   communicate.
 
 The benchmark suppresses trajectory output so disk-writing cost does not
 dominate this CPU-scaling comparison. This means benchmark timing is not the

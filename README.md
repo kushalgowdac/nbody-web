@@ -32,7 +32,7 @@ On Fedora, install the compiler and MPI packages with:
 - **Run & watch**: one force law. Drag to rotate, scroll to zoom, hover a particle for its position/speed, and double-click or use **Reset camera** to reset. Colour = speed. Graphs show how the cloud spreads or collapses.
 - **Compare all forces**: the 4 force laws from the same initial positions, velocities, and masses, side by side, with one shared timeline. Charge assignment follows each force law.
   "Create GIF + figures" makes report-ready images.
-- **Benchmark**: compares OpenMP, MPI, and Hybrid at matched total worker counts; a serial baseline is added automatically. Use the same workload and 3+ repeats. Trajectory writing is disabled during timing; download the raw CSV.
+- **Benchmark**: compares OpenMP, MPI, and Hybrid at matched total worker counts; a serial baseline is added automatically. Use the same workload and 3+ repeats. Filter the graph to one particle count, switch between speedup and efficiency, and hover a point for timing details. The ideal-scaling reference is optional. Trajectory writing is disabled during timing; download the raw CSV.
 - **Help**: the run data-flow, differences between force comparison and CPU benchmarking, models, forces and units.
 
 **These are separate experiments:** “Compare all forces” changes the interaction law while holding the execution settings fixed; “Benchmark” changes the CPU execution model while holding the workload fixed. Hybrid uses 2 MPI processes × W/2 OpenMP threads for an even total worker count W. MPI and Hybrid require working MPI compiler/runtime tools.

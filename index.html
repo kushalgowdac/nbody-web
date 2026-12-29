@@ -46,6 +46,14 @@ canvas.view{background:radial-gradient(ellipse at 50% 44%,#18253b 0,#0b101b 72%)
 .step-flow span{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
 label:has(input:disabled){opacity:.45}
 @media(max-width:720px){.step-flow{grid-template-columns:1fr 1fr}.viewer-toolbar,.viewer-overview{align-items:flex-start;flex-direction:column}#cv-single{min-height:300px}}
+.bench-chart-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:8px}
+.bench-chart-header h3{margin:0}.bench-chart-controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.bench-chart-controls label{display:block;min-width:130px;color:var(--muted);font-size:12px}
+.bench-chart-controls select{margin-top:3px}
+.bench-chart-controls .bench-ideal-toggle{display:flex;min-width:0;align-items:center;gap:6px;padding-bottom:8px;white-space:nowrap}
+.bench-legend{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 8px;color:var(--muted);font-size:12px}
+.bench-legend-item{display:inline-flex;align-items:center;gap:6px}.bench-swatch{width:18px;height:3px;border-radius:2px}
+@media(max-width:720px){.bench-chart-header{align-items:stretch;flex-direction:column}.bench-chart-controls{display:grid;grid-template-columns:1fr 1fr}.bench-chart-controls .bench-ideal-toggle{grid-column:1/-1}}
 </style></head><body>
 <header><h1>N-body Parallel Lab</h1><span id="badges"></span><span class="muted" style="margin-left:auto">PAGP project &middot; runs on your computer</span></header>
 <div class="wrap">
@@ -98,7 +106,19 @@ label:has(input:disabled){opacity:.45}
    <div class="row" style="margin-top:12px"><button id="btnBench">Run benchmark</button><button id="btnCancel" class="sec" disabled>Cancel</button><button id="btnCsv" class="sec" disabled>Download CSV</button></div>
    <div class="help">Uses the Force law chosen on the Run tab. Serial runs are added automatically as the baseline. Close other programs and keep the charger plugged in for clean numbers.</div>
    <pre class="log" id="blog"></pre></div>
-  <div class="card"><canvas id="ch-bench" class="chart" style="height:300px"></canvas></div>
+  <div class="card">
+   <div class="bench-chart-header">
+    <div><h3>Compare scaling for one particle count</h3><div class="help">Select a particle count and metric. Speedup is zoomed from the 1× serial baseline; point labels show values, and hover or tap for timing details.</div></div>
+    <div class="bench-chart-controls">
+     <label>Particle count<select id="benchNFilter" disabled><option value="">Run benchmark first</option></select></label>
+     <label>Metric<select id="benchMetric"><option value="speed">Speedup</option><option value="eff">Efficiency</option></select></label>
+     <label class="bench-ideal-toggle"><input id="benchIdeal" type="checkbox"> Show ideal scaling</label>
+    </div>
+   </div>
+   <canvas id="ch-bench" class="chart" style="height:340px" role="img" aria-label="Benchmark chart"></canvas>
+   <div class="bench-legend" id="benchLegend"></div>
+   <div class="viewer-readout" id="benchReadout" role="status" aria-live="polite">Run a benchmark, then hover or tap a point to inspect its measurements.</div>
+  </div>
   <div class="card" id="benchTable"><span class="muted">Results appear here.</span></div>
  </section>
 
@@ -121,7 +141,7 @@ label:has(input:disabled){opacity:.45}
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const FORCES=[["gravitational","Gravity (attractive)","#4da3ff","particles attract and collapse into a clump"],["assist","Gravity + repulsive core","#43c59e","attraction far away, repulsion at very short range"],["coulomb","Coulomb (+/- charges)","#ef6a6a","like charges repel, opposite charges attract"],["repulsive","Pure repulsion","#b58cff","everything pushes everything away"]];
 const MODEL_HELP={serial:"One worker computes every particle: the baseline for speedup.",openmp:"Shared-memory threads divide particle ownership; each thread writes only its own accelerations.",mpi:"Processes own particle blocks and exchange updated positions every step; on this computer, it exposes communication overhead.",hybrid:"MPI processes divide ownership and each process uses OpenMP threads; the benchmark compares equal total worker counts."};
-const S={info:null,tab:"run",yaw:.7,pitch:.35,zoom:1,playing:false,frame:0,runs:{},group:null,last:0,rows:[],job:null,busy:false};
+const S={info:null,tab:"run",yaw:.7,pitch:.35,zoom:1,playing:false,frame:0,runs:{},group:null,last:0,rows:[],benchAgg:[],benchPoints:[],benchHoverKey:null,job:null,busy:false};
 const fmt=(x,d=3)=>x==null||isNaN(x)?"–":Number(x).toFixed(d);
 const VIR=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
 const LUT=Array.from({length:64},(_,i)=>{const t=i/63,k=t*4,j=Math.min(3,Math.floor(k)),f=k-j,a=VIR[j],b=VIR[j+1];return `rgb(${a[0]+(b[0]-a[0])*f|0},${a[1]+(b[1]-a[1])*f|0},${a[2]+(b[2]-a[2])*f|0})`});
@@ -236,10 +256,83 @@ const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,sd=a=>{const m=avg(a);return Math.s
 function aggregate(rows){const g={};rows.forEach(r=>{const k=`${r.model}|${r.n}|${r.workers}`;(g[k]=g[k]||{model:r.model,n:r.n,workers:r.workers,t:[],c:[],m:[]});g[k].t.push(r.total_s);g[k].c.push(r.calc_s);g[k].m.push(r.comm_s)});
  const out=Object.values(g).map(o=>({...o,mean:avg(o.t),sd:sd(o.t),calc:avg(o.c),comm:avg(o.m)})),base={};out.filter(o=>o.model==="serial").forEach(o=>base[o.n]=o.mean);
  const order={serial:0,openmp:1,mpi:2,hybrid:3};out.forEach(o=>{o.speed=base[o.n]?base[o.n]/o.mean:null;o.eff=o.speed?o.speed/o.workers*100:null});return out.sort((a,b)=>a.n-b.n||order[a.model]-order[b.model]||a.workers-b.workers)}
-const PAL=["#4da3ff","#43c59e","#ef6a6a","#b58cff","#f0b04a","#6fd3e8","#e07bb8","#a0c05a"];
-function showBench(rows){const ag=aggregate(rows);$("benchTable").innerHTML=ag.length?`<table><tr><th>Model</th><th>N</th><th>Workers</th><th>total s (mean ± sd)</th><th>calc s</th><th>comm s</th><th>Speedup</th><th>Efficiency</th></tr>`+ag.map(o=>`<tr><td>${o.model}</td><td>${o.n}</td><td>${o.workers}</td><td>${fmt(o.mean)} ± ${fmt(o.sd)}</td><td>${fmt(o.calc)}</td><td>${fmt(o.comm)}</td><td>${o.speed?fmt(o.speed,2)+"×":"–"}</td><td>${o.eff?fmt(o.eff,0)+"%":"–"}</td></tr>`).join("")+"</table>":"";
- const keys=[...new Set(ag.filter(o=>o.model!=="serial").map(o=>o.model+" N="+o.n))],ser=keys.map((k,i)=>{const [m,n]=k.split(" N=");const pts=ag.filter(o=>o.model===m&&o.n==+n&&o.speed);return{x:pts.map(p=>p.workers),y:pts.map(p=>p.speed),color:PAL[i%PAL.length],label:k}});
- const mw=Math.max(1,...ag.map(o=>o.workers));ser.push({x:[1,mw],y:[1,mw],color:"#888",dash:true,label:"ideal"});chart($("ch-bench"),ser,{title:"speedup vs workers (higher is better)",xlabel:"workers (threads or MPI processes)",points:true,zero:true})}
+const BENCH_MODELS=[{id:"openmp",label:"OpenMP",color:"#4da3ff",marker:"circle"},{id:"mpi",label:"MPI",color:"#f0b04a",marker:"square"},{id:"hybrid",label:"Hybrid",color:"#43c59e",marker:"triangle"}];
+function resetBenchReadout(){$("benchReadout").textContent=S.benchAgg.length?"Hover or tap a marker to inspect speedup, efficiency, and mean total time ± standard deviation.":"Run a benchmark, then hover or tap a point to inspect its measurements."}
+function drawBenchChart(ag=S.benchAgg){
+ const cv=$("ch-bench"),d=window.devicePixelRatio||1,r=cv.getBoundingClientRect();cv.width=r.width*d;cv.height=r.height*d;
+ const c=cv.getContext("2d"),W=cv.width,H=cv.height,m={l:70*d,r:18*d,t:32*d,b:48*d};
+ c.clearRect(0,0,W,H);S.benchPoints=[];
+ const n=+$("benchNFilter").value,metric=$("benchMetric").value==="eff"?"eff":"speed",showIdeal=$("benchIdeal").checked;
+ const rows=ag.filter(o=>o.n===n&&o.model!=="serial"),workers=rows.map(o=>o.workers),models=BENCH_MODELS.map(model=>({...model,rows:rows.filter(o=>o.model===model.id).sort((a,b)=>a.workers-b.workers)})).filter(model=>model.rows.length);
+ if(!rows.length){c.fillStyle="#93a0b8";c.font=`${13*d}px system-ui`;c.fillText("Run a benchmark to see results for this particle count.",m.l,m.t+12*d);$("benchReadout").textContent="Run a benchmark, then hover or tap a point to inspect its measurements.";return}
+ const values=rows.map(o=>o[metric]).filter(Number.isFinite),x0=1,x1=Math.max(2,...workers);
+ let y0,y1;
+ if(metric==="speed"){
+  const low=Math.min(1,...values),high=Math.max(1,...values,showIdeal?x1:1),span=Math.max(high-low,.1);
+  y0=low<1?low-span*.12:1;y1=high+span*.18;
+ }else{
+  const high=Math.max(...values,showIdeal?100:0),span=Math.max(high,10);
+  y0=Math.min(0,...values);y1=high+span*.14;
+ }
+ const X=v=>m.l+(v-x0)/(x1-x0)*(W-m.l-m.r),Y=v=>H-m.b-(v-y0)/(y1-y0)*(H-m.t-m.b);
+ c.font=`${11*d}px system-ui`;c.lineWidth=d;c.strokeStyle="#2a3550";c.fillStyle="#93a0b8";
+ for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);c.beginPath();c.moveTo(m.l,y);c.lineTo(W-m.r,y);c.stroke();c.textAlign="right";c.fillText(metric==="eff"?`${v.toFixed(0)}%`:`${v.toFixed(2)}×`,m.l-7*d,y+4*d)}
+ const xTicks=[...new Set([1,...workers])].sort((a,b)=>a-b);c.textAlign="center";
+ xTicks.forEach(v=>c.fillText(String(v),X(v),H-m.b+16*d));
+ c.fillStyle="#c8d2e3";c.fillText("Workers (threads or MPI processes)",(m.l+W-m.r)/2,H-7*d);
+ c.save();c.translate(14*d,(m.t+H-m.b)/2);c.rotate(-Math.PI/2);c.fillText(metric==="eff"?"Efficiency":"Speedup",0,0);c.restore();
+ if(metric==="speed"){
+  c.strokeStyle="#738098";c.setLineDash([3*d,4*d]);c.beginPath();c.moveTo(m.l,Y(1));c.lineTo(W-m.r,Y(1));c.stroke();c.setLineDash([]);
+ }
+ if(showIdeal){
+  c.strokeStyle="#b7c0d0";c.lineWidth=1.5*d;c.setLineDash([6*d,4*d]);c.beginPath();
+  if(metric==="speed"){c.moveTo(X(1),Y(1));c.lineTo(X(x1),Y(x1))}
+  else{c.moveTo(X(1),Y(100));c.lineTo(X(x1),Y(100))}
+  c.stroke();c.setLineDash([]);
+ }
+ const labelOffsets=[-10,-24,18];
+ models.forEach((model,index)=>{
+  c.strokeStyle=model.color;c.lineWidth=2.5*d;c.beginPath();
+  model.rows.forEach((row,i)=>{const px=X(row.workers),py=Y(row[metric]);i?c.lineTo(px,py):c.moveTo(px,py)});c.stroke();
+  model.rows.forEach(row=>{
+   const px=X(row.workers),py=Y(row[metric]),key=`${row.model}|${row.n}|${row.workers}`;
+   c.beginPath();
+   if(model.marker==="circle")c.arc(px,py,5*d,0,Math.PI*2);
+   else if(model.marker==="square")c.rect(px-4.5*d,py-4.5*d,9*d,9*d);
+   else{c.moveTo(px,py-5.5*d);c.lineTo(px+5*d,py+4*d);c.lineTo(px-5*d,py+4*d);c.closePath()}
+   c.fillStyle=model.color;c.fill();c.lineWidth=1.5*d;c.strokeStyle="#0f1420";c.stroke();
+   const text=metric==="eff"?`${row.eff.toFixed(0)}%`:`${row.speed.toFixed(2)}×`,ty=Math.max(m.t+12*d,Math.min(H-m.b-3*d,py+labelOffsets[index%labelOffsets.length]*d));
+   c.font=`600 ${10*d}px system-ui`;c.textAlign="center";const tw=c.measureText(text).width;
+   c.fillStyle="#171e2e";c.fillRect(px-tw/2-3*d,ty-10*d,tw+6*d,13*d);c.fillStyle=model.color;c.fillText(text,px,ty);
+   if(key===S.benchHoverKey){c.beginPath();c.arc(px,py,9*d,0,Math.PI*2);c.strokeStyle="#fff";c.lineWidth=2*d;c.stroke()}
+   S.benchPoints.push({key,px,py,row,metric});
+  });
+ });
+ const legend=[...models.map(model=>`<span class="bench-legend-item"><i class="bench-swatch" style="background:${model.color}"></i>${model.label}</span>`),
+  ...(metric==="speed"?['<span class="bench-legend-item"><i class="bench-swatch" style="background:#738098"></i>Serial baseline (1×)</span>']:[]),
+  ...(showIdeal?['<span class="bench-legend-item"><i class="bench-swatch" style="background:#b7c0d0"></i>Ideal scaling</span>']:[])];
+ $("benchLegend").innerHTML=legend.join("");
+ cv.setAttribute("aria-label",`${metric==="eff"?"Efficiency":"Speedup"} by worker count for ${n} particles`);
+ cv.onpointermove=e=>{
+  const rect=cv.getBoundingClientRect(),px=(e.clientX-rect.left)*cv.width/rect.width,py=(e.clientY-rect.top)*cv.height/rect.height;
+  let nearest=null,best=Infinity;S.benchPoints.forEach(point=>{const distance=Math.hypot(px-point.px,py-point.py);if(distance<best){best=distance;nearest=point}});
+  if(best>18*d)nearest=null;
+  const key=nearest?nearest.key:null;if(key===S.benchHoverKey)return;S.benchHoverKey=key;
+  if(nearest){const row=nearest.row;$("benchReadout").textContent=`${row.model.toUpperCase()} · ${row.workers} workers · speedup ${row.speed.toFixed(2)}× · efficiency ${row.eff.toFixed(1)}% · total ${row.mean.toFixed(4)} ± ${row.sd.toFixed(4)} s`}
+  else $("benchReadout").textContent="Hover or tap a marker to inspect speedup, efficiency, and mean total time ± standard deviation.";
+  drawBenchChart();
+ };
+ cv.onpointerdown=cv.onpointermove;
+ cv.onpointerleave=()=>{if(S.benchHoverKey!==null){S.benchHoverKey=null;resetBenchReadout();drawBenchChart()}};
+}
+function showBench(rows){
+ const ag=aggregate(rows);S.benchAgg=ag;
+ $("benchTable").innerHTML=ag.length?`<table><tr><th>Model</th><th>N</th><th>Workers</th><th>total s (mean ± sd)</th><th>calc s</th><th>comm s</th><th>Speedup</th><th>Efficiency</th></tr>`+ag.map(o=>`<tr><td>${o.model}</td><td>${o.n}</td><td>${o.workers}</td><td>${fmt(o.mean)} ± ${fmt(o.sd)}</td><td>${fmt(o.calc)}</td><td>${fmt(o.comm)}</td><td>${o.speed?fmt(o.speed,2)+"×":"–"}</td><td>${o.eff?fmt(o.eff,0)+"%":"–"}</td></tr>`).join("")+"</table>":"";
+ const ns=[...new Set(ag.filter(o=>o.model!=="serial").map(o=>o.n))].sort((a,b)=>a-b),select=$("benchNFilter"),previous=+select.value;
+ select.innerHTML=ns.map(value=>`<option value="${value}">${value} particles</option>`).join("");select.disabled=!ns.length;
+ if(ns.length){select.value=String(ns.includes(previous)?previous:ns[0]);resetBenchReadout();drawBenchChart(ag)}
+ else drawBenchChart([]);
+}
 async function runBench(){const nsel=n=>[...document.querySelectorAll(`#${n} input:checked:not(:disabled)`)].map(e=>+e.value||e.value);const body={...settings(),ns:nsel("bN"),models:nsel("bM"),workers:nsel("bW"),reps:+$("bReps").value,steps:+$("bSteps").value};
  if(!body.ns.length||!body.models.length||!body.workers.length){$("blog").textContent="Select at least one particle count, model and worker count.";return}
  setBusy(true);$("btnCancel").disabled=false;$("blog").textContent="";try{const res=await job("/api/bench",body,j=>{logTo($("blog"))(j);if(j.result&&j.result.rows)showBench(j.result.rows)});S.rows=res.rows;showBench(res.rows);$("btnCsv").disabled=!res.rows.length}catch(e){$("blog").textContent+="\n"+e.message}$("btnCancel").disabled=true;setBusy(false)}
@@ -255,12 +348,15 @@ function init(){$("force").innerHTML=FORCES.map(f=>`<option value="${f[0]}">${f[
  $("bM").innerHTML=[["openmp","OpenMP"],["mpi","MPI"],["hybrid","Hybrid"]].map(([v,l])=>`<label><input type=checkbox value=${v} checked>${l}</label>`).join("");
  $("bW").innerHTML=w.map(n=>`<label><input type=checkbox value=${n} ${[1,2,4,8].includes(n)?"checked":""}>${n}</label>`).join("");
  makeViews();document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+ $("benchNFilter").onchange=()=>{S.benchHoverKey=null;resetBenchReadout();drawBenchChart()};
+ $("benchMetric").onchange=()=>{S.benchHoverKey=null;resetBenchReadout();drawBenchChart()};
+ $("benchIdeal").onchange=()=>{S.benchHoverKey=null;resetBenchReadout();drawBenchChart()};
  ["force","n","steps","model","workers","hyRanks","hyThreads"].forEach(i=>$(i).onchange=refreshUI);
  $("preset").onchange=e=>{const v=e.target.value;if(v==="a"){$("force").value="gravitational";$("n").value=300;$("steps").value=1000;$("model").value="openmp";setTab("run")}if(v==="b"){$("n").value=300;$("steps").value=1000;$("model").value="openmp";setTab("compare")}if(v==="c"){$("force").value="gravitational";$("n").value=1000;$("steps").value=500;$("model").value="openmp";setTab("run")}refreshUI()};
  $("btnRun").onclick=()=>S.tab==="compare"?runCompare():runSingle();$("btnBench").onclick=runBench;$("btnReport").onclick=report;$("btnCsv").onclick=csv;$("btnCancel").onclick=()=>post("/api/cancel/"+S.job);
  $("btnBuild").onclick=async()=>{setBusy(true);$("log").textContent="";try{await job("/api/build",{},logTo($("log")))}catch(e){$("log").textContent+="\n"+e.message}await loadInfo();setBusy(false)};
  $("btnPlay").onclick=()=>{S.playing=!S.playing;$("btnPlay").innerHTML=S.playing?"&#10074;&#10074;":"&#9654;"};$("slider").oninput=e=>{S.frame=+e.target.value;S.playing=false;$("btnPlay").innerHTML="&#9654;"};
  document.querySelectorAll(".resetView").forEach(b=>b.onclick=resetCamera);
- window.onresize=()=>Object.values(views).forEach(v=>v.fit());loadInfo().then(()=>{if(!Object.values(S.info.built).some(Boolean))$("log").textContent="First time: press 'Build programs' (takes about 30 seconds)."});requestAnimationFrame(tick)}
+ window.onresize=()=>{Object.values(views).forEach(v=>v.fit());if(S.benchAgg.length)drawBenchChart()};loadInfo().then(()=>{if(!Object.values(S.info.built).some(Boolean))$("log").textContent="First time: press 'Build programs' (takes about 30 seconds)."});requestAnimationFrame(tick)}
 init();
 </script></body></html>
