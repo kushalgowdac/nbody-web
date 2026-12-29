@@ -29,11 +29,19 @@ On Fedora, install the compiler and MPI packages with:
     pip install numpy matplotlib pillow
 
 ## Tabs
-- **Run & watch**: one force law. Drag the box to rotate. Colour = speed. Graphs show how the cloud spreads or collapses.
-- **Compare all forces**: the 4 force laws from the SAME starting particles, side by side, with one shared timeline.
+- **Run & watch**: one force law. Drag to rotate, scroll to zoom, hover a particle for its position/speed, and double-click or use **Reset camera** to reset. Colour = speed. Graphs show how the cloud spreads or collapses.
+- **Compare all forces**: the 4 force laws from the same initial positions, velocities, and masses, side by side, with one shared timeline. Charge assignment follows each force law.
   "Create GIF + figures" makes report-ready images.
-- **Benchmark**: repeats runs for different thread/process counts and draws speedup, efficiency and a table; download CSV.
-- **Help**: explanations of models, forces and units.
+- **Benchmark**: compares OpenMP, MPI, and Hybrid at matched total worker counts; a serial baseline is added automatically. Use the same workload and 3+ repeats. Trajectory writing is disabled during timing; download the raw CSV.
+- **Help**: the run data-flow, differences between force comparison and CPU benchmarking, models, forces and units.
+
+**These are separate experiments:** “Compare all forces” changes the interaction law while holding the execution settings fixed; “Benchmark” changes the CPU execution model while holding the workload fixed. Hybrid uses 2 MPI processes × W/2 OpenMP threads for an even total worker count W. MPI and Hybrid require working MPI compiler/runtime tools.
+
+The Benchmark page reports speedup as mean serial time divided by mean parallel time. Its `calc_s` includes per-step MPI gathers while `comm_s` also reports gather time, so those two columns overlap and must not be summed.
+
+## Optional Google Colab GPU experiment
+
+[`nbody_gpu_colab.ipynb`](./nbody_gpu_colab.ipynb) is a separate PyTorch CPU-vs-CUDA experiment using the same force equations and a seeded state shared by both backends. Run it in a Colab runtime with a GPU accelerator. It validates short CPU/GPU results before timing and reports host-to-device transfer separately. Its PyTorch timings and NumPy-generated initial state are not directly comparable to this dashboard's C++ benchmark or `std::mt19937_64` runs.
 
 ## Good first settings
 300 particles, 1000 steps, OpenMP with 4 threads. Time grows with N squared x steps, so go slowly up.
